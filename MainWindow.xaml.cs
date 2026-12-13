@@ -99,7 +99,12 @@ public partial class MainWindow : FenetreAero
             int i = Array.IndexOf(args, "--page");
             Naviguer(i >= 0 && i + 1 < args.Length ? args[i + 1] : "accueil");
             int j = Array.IndexOf(args, "--lancer");
-            if (j >= 0 && j + 1 < args.Length && args[j + 1] == "calibration") Dispatcher.BeginInvoke(LancerCalibration, DispatcherPriority.ApplicationIdle);
+            // --lancer calibration | modernes | classiques
+            if (j >= 0 && j + 1 < args.Length && args[j + 1] is "calibration" or "modernes" or "classiques")
+            {
+                var partie = args[j + 1] == "modernes" ? Partie.Modernes : args[j + 1] == "classiques" ? Partie.Classiques : Partie.Tout;
+                Dispatcher.BeginInvoke(() => LancerCalibration(partie), DispatcherPriority.ApplicationIdle);
+            }
         };
     }
 
@@ -490,11 +495,18 @@ public partial class MainWindow : FenetreAero
         Afficher(historique[position]);
     }
 
-    public void LancerCalibration()
+    public void LancerCalibration() => LancerCalibration(Partie.Tout);
+
+    // One part alone keeps the other part of Windows' current setting
+    public void LancerCalibration(Partie partie)
     {
         if (Ecran is not Ecran e || occupe) return;
-        var depart = Actuel.Gris || !Dalle.Oled() ? Actuel : Reglage.Recommande(Dalle);
-        var f = new FenetreCalibration(e, Dalle, depart, TexteEssai) { Owner = this };
+        var a = Actuel;
+        var conseil = Reglage.Recommande(Dalle);
+        var depart = partie == Partie.Classiques ? a
+            : a.Gris || !Dalle.Oled() ? a
+            : partie == Partie.Modernes ? conseil with { Gdi = a.Gdi, Gamma = a.Gamma } : conseil;
+        var f = new FenetreCalibration(e, Dalle, depart, TexteEssai, partie) { Owner = this };
         if (f.ShowDialog() != true || f.Resultat is not Reglage r) return;
         Appliquer(r, true);
         Resultat = r;
@@ -539,6 +551,11 @@ public partial class MainWindow : FenetreAero
             await Attendre();
             Photographier(f, System.IO.Path.Combine(dossier, "calibration-3.png"));
             f.Close();
+            var c = new FenetreCalibration(e, Dalle, Actuel, TexteEssai, Partie.Classiques) { Owner = this, WindowStartupLocation = WindowStartupLocation.Manual, Left = -30000, Top = 0, ShowActivated = false };
+            c.Show();
+            await Attendre();
+            Photographier(c, System.IO.Path.Combine(dossier, "calibration-classiques.png"));
+            c.Close();
         }
         Application.Current.Shutdown();
     }

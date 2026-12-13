@@ -11,6 +11,7 @@ ClearType was made for LCD screens with red, green and blue stripes. OLED panels
 - **Detects the panel** from the monitor's EDID name and maker: LG WOLED (RWBG), newer LG WOLED (RGWB), Samsung QD-OLED, LCD RGB or BGR. The guess can be changed in the monitor menu.
 - **Two settings, one per text engine**: modern apps (DirectWrite: browsers, Windows 11, Office) and classic apps (GDI: Explorer's tree and menus, Control Panel, older programs) are set apart. GDI's grey snaps letters to whole pixels (thin strokes, uneven spacing), so modern apps can stay grey while classic apps keep ClearType, or any other mix.
 - **Calibration in 3 to 5 clicks**: a Windows 7 dialog on the monitor being set up shows the same text drawn several ways, at actual size, on white and on OLED black. You click the sharpest. Modern apps: grey or ClearType, color strength (ClearType), thickness (contrast). Classic apps: grey or ClearType, gamma (ClearType). Classic apps previews use DirectWrite's GDI classic mode, which places letters like GDI.
+- **One part at a time**: calibrate modern apps only or classic apps only, the other part is kept.
 - **Manual setting** in "My settings": each engine by hand, with live previews.
 - **Suggested setting in one click** for each panel: grey for WOLED RWBG and QD-OLED, ClearType RGB at 50 % for RGWB WOLED, ClearType for LCD.
 - **Exact previews**: samples are drawn by DirectWrite with the very parameters being tried (Direct2D on a WIC bitmap) and shown pixel for pixel, never resized by WPF.
@@ -47,7 +48,7 @@ dotnet run                 # debug
 dotnet publish -c Release  # one SafeText.exe in bin/Release/net10.0-windows/win-x64/publish/
 ```
 
-Command-line options: `--lancer calibration`, `--page <key>`, `--langue en|fr`, `--appliquer oled|cleartype|origine` (applies and exits), `--capture <folder>` (draws every page off screen into PNG files and exits).
+Command-line options: `--lancer calibration|modernes|classiques`, `--page <key>`, `--langue en|fr`, `--appliquer oled|cleartype|origine` (applies and exits), `--capture <folder>` (draws every page off screen into PNG files and exits).
 
 ## Credits
 

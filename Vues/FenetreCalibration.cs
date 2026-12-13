@@ -17,6 +17,9 @@ namespace SafeText.Vues;
 // same text drawn several ways, 1:1; the user clicks the sharpest. Modern apps first,
 // then classic apps, each with its own setting. Like Windows' ClearType
 // Tuner, but with grey smoothing, contrast and the OLED panels in mind.
+// What a calibration sets: both engines, or one alone (the other part is kept as it is)
+public enum Partie { Tout, Modernes, Classiques }
+
 public sealed class FenetreCalibration : FenetreAero
 {
     // Which part of the setting a step is about, and how its choices are drawn
@@ -42,13 +45,21 @@ public sealed class FenetreCalibration : FenetreAero
 
     public Reglage? Resultat { get; private set; }
 
-    public FenetreCalibration(Ecran ecran, Dalle dalle, Reglage depart, string texte)
+    private readonly Partie partie;
+
+    public FenetreCalibration(Ecran ecran, Dalle dalle, Reglage depart, string texte, Partie partie = Partie.Tout)
     {
+        this.partie = partie;
         this.ecran = ecran;
         this.dalle = dalle;
         this.texte = texte;
         courant = depart;
-        Title = "SafeText - " + L.T("Calibration", "Calibration");
+        Title = "SafeText - " + partie switch
+        {
+            Partie.Modernes => L.T("Calibration des applis modernes", "Modern apps calibration"),
+            Partie.Classiques => L.T("Calibration des applis classiques", "Classic apps calibration"),
+            _ => L.T("Calibration", "Calibration"),
+        };
         Icon = Ui.Icone("Ico.Calibration");
         Width = 830;
         SizeToContent = SizeToContent.Height;
@@ -116,7 +127,7 @@ public sealed class FenetreCalibration : FenetreAero
                 Reglage.Gammas.Select(g => courant with { Gamma = g }).ToArray(),
                 Reglage.Gammas.Select(g => "gamma " + (g / 1000.0).ToString("0.0", L.Culture)).ToArray(),
                 Vue.Gdi));
-        return l;
+        return l.Where(e => partie == Partie.Tout || (partie == Partie.Classiques) == (e.Vue == Vue.Gdi)).ToList();
     }
 
     private void Afficher()
@@ -130,7 +141,7 @@ public sealed class FenetreCalibration : FenetreAero
         titre.Text = L.T(e.Fr, e.En);
         consigne.Text = L.T(e.ConsigneFr, e.ConsigneEn);
         precedent.IsEnabled = etape > 0;
-        suivant.Content = etape < etapes.Count - 1 ? L.T("Suivant >", "Next >") : L.T("Appliquer", "Apply");
+        MajBouton();
 
         // Starts on the choice matching the current setting
         choisi = Array.FindIndex(e.Choix, c => c.Equivaut(courant));
@@ -182,7 +193,11 @@ public sealed class FenetreCalibration : FenetreAero
         choisi = Math.Clamp(i, 0, affichee.Choix.Length - 1);
         courant = affichee.Choix[choisi];
         Colorer();
+        MajBouton();
     }
+
+    // The number of steps can change with the choice (ClearType adds steps)
+    private void MajBouton() => suivant.Content = etape < Etapes().Count - 1 ? L.T("Suivant >", "Next >") : L.T("Appliquer", "Apply");
 
     internal void Suivant()
     {

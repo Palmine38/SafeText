@@ -149,9 +149,12 @@ public sealed class VueCalibrer : VueApercus
         corps.Children.Add(Ui.Etape(5, L.T("Gamma", "Gamma"),
             L.T("ClearType seulement. Équilibre des traits fins et épais.", "ClearType only. Balance of thin and thick strokes.")));
 
-        var b = Ui.Ligne(Ui.Bouton(L.T("Lancer la calibration", "Start calibration"), f.LancerCalibration, "Ico.Calibrer", true));
+        var b = Ui.Ligne(Ui.Bouton(L.T("Tout calibrer", "Calibrate all"), f.LancerCalibration, "Ico.Calibrer", true),
+                         Ui.Bouton(L.T("Applis modernes seulement", "Modern apps only"), () => f.LancerCalibration(Partie.Modernes), null, true),
+                         Ui.Bouton(L.T("Applis classiques seulement", "Classic apps only"), () => f.LancerCalibration(Partie.Classiques), null, true));
         b.Margin = new Thickness(2, 8, 0, 0);
         corps.Children.Add(b);
+        corps.Children.Add(new TextBlock { Text = L.T("Une partie seule garde l'autre partie du réglage actuel.", "One part alone keeps the other part of the current setting."), Foreground = Ui.Pinceau("Texte.Gris"), Margin = new Thickness(2, 6, 0, 0) });
     }
 
     private void Resultat(MainWindow f, StackPanel corps, Reglage r)
@@ -312,6 +315,7 @@ public sealed class VueReglages : VueApercus
         var gauche = new StackPanel();
         gauche.Children.Add(Ui.Texte(L.T("Applis modernes (DirectWrite)", "Modern apps (DirectWrite)"), 13, Ui.Pinceau("Texte.Bleu")));
         gauche.Children.Add(Ui.Gris(L.T("Navigateurs, Windows 11, Office", "Browsers, Windows 11, Office")));
+        gauche.Children.Add(Ui.Lien(L.T("Calibrer cette partie", "Calibrate this part"), () => f.LancerCalibration(Partie.Modernes)));
         gauche.Children.Add(new Border { Height = 6 });
         gauche.Children.Add(Champ(L.T("Lissage", "Smoothing"), Ordres(brouillon.Gris ? Structure.Gris : brouillon.Structure,
             s => brouillon = s == Structure.Gris ? brouillon with { Structure = s, Couleur = 0 } : brouillon with { Structure = s, Couleur = brouillon.Couleur == 0 ? 100 : brouillon.Couleur })));
@@ -325,11 +329,12 @@ public sealed class VueReglages : VueApercus
         Grid.SetColumn(droite, 2);
         droite.Children.Add(Ui.Texte(L.T("Applis classiques (GDI)", "Classic apps (GDI)"), 13, Ui.Pinceau("Texte.Bleu")));
         droite.Children.Add(Ui.Gris(L.T("Explorateur, Panneau de configuration, anciennes applis", "Explorer, Control Panel, older apps")));
+        droite.Children.Add(Ui.Lien(L.T("Calibrer cette partie", "Calibrate this part"), () => f.LancerCalibration(Partie.Classiques)));
         droite.Children.Add(new Border { Height = 6 });
         droite.Children.Add(Champ(L.T("Lissage", "Smoothing"), Ordres(brouillon.Gdi, s => brouillon = brouillon with { Gdi = s })));
         gamma = Liste(Reglage.Gammas.Select(g => (g / 1000.0).ToString("0.0", L.Culture)), Array.IndexOf(Reglage.Gammas, brouillon.Gamma), i => brouillon = brouillon with { Gamma = Reglage.Gammas[i] });
         droite.Children.Add(Champ("Gamma", gamma));
-        droite.Children.Add(new Border { Height = 30 });
+        droite.Children.Add(new Border { Height = 31 });
         droite.Children.Add(Cadre(apClassiques));
         grille.Children.Add(droite);
 
