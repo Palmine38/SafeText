@@ -551,11 +551,21 @@ public partial class MainWindow : FenetreAero
             await Attendre();
             Photographier(f, System.IO.Path.Combine(dossier, "calibration-3.png"));
             f.Close();
-            var c = new FenetreCalibration(e, Dalle, Actuel, TexteEssai, Partie.Classiques) { Owner = this, WindowStartupLocation = WindowStartupLocation.Manual, Left = -30000, Top = 0, ShowActivated = false };
-            c.Show();
-            await Attendre();
-            Photographier(c, System.IO.Path.Combine(dossier, "calibration-classiques.png"));
-            c.Close();
+            // The same part from two very different settings must show the same tiles
+            foreach (var (nom, depart, partie) in new[]
+            {
+                ("classiques-a", Actuel with { Gdi = Structure.Gris, Gamma = 1000 }, Partie.Classiques),
+                ("classiques-b", Actuel with { Gdi = Structure.Bvr, Gamma = 2200 }, Partie.Classiques),
+                ("modernes-a", Actuel with { Structure = Structure.Gris, Couleur = 0, Contraste = 0 }, Partie.Modernes),
+                ("modernes-b", Actuel with { Structure = Structure.Rvb, Couleur = 50, Contraste = 400 }, Partie.Modernes),
+            })
+            {
+                var c = new FenetreCalibration(e, Dalle, depart, TexteEssai, partie) { Owner = this, WindowStartupLocation = WindowStartupLocation.Manual, Left = -30000, Top = 0, ShowActivated = false };
+                c.Show();
+                await Attendre();
+                Photographier(c, System.IO.Path.Combine(dossier, $"calibration-{nom}.png"));
+                c.Close();
+            }
         }
         Application.Current.Shutdown();
     }

@@ -25,7 +25,14 @@ public sealed class FenetreCalibration : FenetreAero
     // Which part of the setting a step is about, and how its choices are drawn
     private enum Vue { DirectWrite, Gdi }
 
-    private sealed record Etape(string Fr, string En, string ConsigneFr, string ConsigneEn, Reglage[] Choix, string[] Noms, Vue Vue = Vue.DirectWrite);
+    // Choix: what each tile shows. Prendre: copies into the setting only what this step
+    // decides. Pareil: whether a choice matches the setting on what this step decides.
+    private sealed record Etape(string Fr, string En, string ConsigneFr, string ConsigneEn, Reglage[] Choix, string[] Noms,
+        Func<Reglage, Reglage, Reglage> Prendre, Func<Reglage, Reglage, bool> Pareil, Vue Vue = Vue.DirectWrite);
+
+    // Values not chosen yet are shown at a fixed reference, so a step always shows the
+    // same tiles: not the last applied setting, nor what a later step picked
+    private const int ContrasteReference = 100, GammaReference = 1400;
 
     private readonly Ecran ecran;
     private readonly Dalle dalle;
@@ -98,34 +105,45 @@ public sealed class FenetreCalibration : FenetreAero
                 "Browsers, Windows 11, Office. Click the sharpest text, with no color fringes around the letters.",
                 new[]
                 {
-                    courant with { Structure = Structure.Gris, Couleur = 0 },
-                    courant with { Structure = Structure.Rvb, Couleur = 100 },
-                    courant with { Structure = Structure.Bvr, Couleur = 100 },
+                    courant with { Structure = Structure.Gris, Couleur = 0, Contraste = ContrasteReference },
+                    courant with { Structure = Structure.Rvb, Couleur = 100, Contraste = ContrasteReference },
+                    courant with { Structure = Structure.Bvr, Couleur = 100, Contraste = ContrasteReference },
                 },
-                ordres),
+                ordres,
+                (r, c) => r with { Structure = c.Structure, Couleur = c.Gris ? 0 : r.Gris ? 100 : r.Couleur },
+                (c, r) => c.Gris == r.Gris && (c.Gris || c.Structure == r.Structure)),
         };
         if (!courant.Gris)
             l.Add(new("Intensité des couleurs", "Color strength",
                 "Moins de couleur réduit les franges. Choisissez le plus net.",
                 "Less color means smaller fringes. Pick the sharpest.",
-                new[] { courant with { Couleur = 100 }, courant with { Couleur = 50 } },
-                new[] { "100 %", "50 %" }));
+                new[] { courant with { Couleur = 100, Contraste = ContrasteReference }, courant with { Couleur = 50, Contraste = ContrasteReference } },
+                new[] { "100 %", "50 %" },
+                (r, c) => r with { Couleur = c.Couleur },
+                (c, r) => c.Couleur == r.Couleur));
         l.Add(new("Épaisseur", "Thickness",
             "Choisissez les lettres les plus nettes, ni pâles ni grasses.",
             "Pick the sharpest letters, neither faint nor bold.",
             Reglage.Contrastes.Select(c => courant with { Contraste = c }).ToArray(),
-            Reglage.Contrastes.Select(c => L.T("contraste ", "contrast ") + c).ToArray()));
+            Reglage.Contrastes.Select(c => L.T("contraste ", "contrast ") + c).ToArray(),
+            (r, c) => r with { Contraste = c.Contraste },
+            (c, r) => c.Contraste == r.Contraste));
         l.Add(new("Lissage", "Smoothing",
             "Explorateur, Panneau de configuration, anciennes applis. En gris, les lettres sont calées sur les pixels ; en ClearType, l'espacement est régulier mais les bords sont colorés.",
             "Explorer, Control Panel, older apps. In grey, letters are snapped to pixels; in ClearType, spacing is even but edges are colored.",
-            new[] { courant with { Gdi = Structure.Gris }, courant with { Gdi = Structure.Rvb }, courant with { Gdi = Structure.Bvr } },
-            ordres, Vue.Gdi));
+            new[] { Structure.Gris, Structure.Rvb, Structure.Bvr }.Select(g => courant with { Gdi = g, Gamma = GammaReference }).ToArray(),
+            ordres,
+            (r, c) => r with { Gdi = c.Gdi },
+            (c, r) => c.Gdi == r.Gdi,
+            Vue.Gdi));
         if (courant.GdiClearType)
             l.Add(new("Gamma", "Gamma",
                 "Choisissez le texte le plus régulier, traits fins et épais équilibrés.",
                 "Pick the most even text, thin and thick strokes balanced.",
                 Reglage.Gammas.Select(g => courant with { Gamma = g }).ToArray(),
                 Reglage.Gammas.Select(g => "gamma " + (g / 1000.0).ToString("0.0", L.Culture)).ToArray(),
+                (r, c) => r with { Gamma = c.Gamma },
+                (c, r) => c.Gamma == r.Gamma,
                 Vue.Gdi));
         return l.Where(e => partie == Partie.Tout || (partie == Partie.Classiques) == (e.Vue == Vue.Gdi)).ToList();
     }
@@ -144,7 +162,7 @@ public sealed class FenetreCalibration : FenetreAero
         MajBouton();
 
         // Starts on the choice matching the current setting
-        choisi = Array.FindIndex(e.Choix, c => c.Equivaut(courant));
+        choisi = Array.FindIndex(e.Choix, c => e.Pareil(c, courant));
         if (choisi < 0) choisi = 0;
 
         grille.Children.Clear();
@@ -191,7 +209,7 @@ public sealed class FenetreCalibration : FenetreAero
     {
         if (affichee == null) return;
         choisi = Math.Clamp(i, 0, affichee.Choix.Length - 1);
-        courant = affichee.Choix[choisi];
+        courant = affichee.Prendre(courant, affichee.Choix[choisi]);
         Colorer();
         MajBouton();
     }
@@ -202,7 +220,7 @@ public sealed class FenetreCalibration : FenetreAero
     internal void Suivant()
     {
         if (affichee == null) return;
-        courant = affichee.Choix[choisi];
+        courant = affichee.Prendre(courant, affichee.Choix[choisi]);
         if (etape >= Etapes().Count - 1)
         {
             Resultat = courant;
