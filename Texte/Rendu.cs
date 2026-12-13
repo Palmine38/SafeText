@@ -120,8 +120,12 @@ public static class Rendu
             RenderingMode.NaturalSymmetric);
     }
 
-    // ---------- Real GDI text, drawn by Windows itself with its current setting ----------
-    public static Pixels Gdi(double echelle, double largeur, double hauteur, IEnumerable<(string texte, double x, double y, double points, uint fond, uint encre, string police, double hauteurFond)> lignes)
+    // ---------- Real GDI text, drawn by Windows itself ----------
+    // Quality 0 follows Windows' current setting; 4 forces grey, 5 forces ClearType
+    // (with Windows' current pixel order and gamma), so both can be shown side by side.
+    public const uint GdiGris = 4, GdiClearType = 5;
+
+    public static Pixels Gdi(double echelle, double largeur, double hauteur, IEnumerable<(string texte, double x, double y, double points, uint fond, uint encre, string police, double hauteurFond)> lignes, uint qualite = 0)
     {
         int l = Math.Max(1, (int)Math.Round(largeur * echelle)), h = Math.Max(1, (int)Math.Round(hauteur * echelle));
         var info = new BitmapInfoHeader { Taille = 40, Largeur = l, Hauteur = -h, Plans = 1, Bits = 32 };
@@ -137,7 +141,7 @@ public static class Rendu
             foreach (var (texte, x, y, points, fond, encre, police, hf) in lignes)
             {
                 if (hf > 0) Remplir(dc, 0, (int)Math.Round(y * echelle), l, (int)Math.Round(hf * echelle), fond);
-                IntPtr f = CreateFont(-(int)Math.Round(points * 96 / 72 * echelle), 0, 0, 0, 400, 0, 0, 0, 1, 0, 0, 0 /* DEFAULT_QUALITY: Windows' setting */, 0, police);
+                IntPtr f = CreateFont(-(int)Math.Round(points * 96 / 72 * echelle), 0, 0, 0, 400, 0, 0, 0, 1, 0, 0, qualite, 0, police);
                 IntPtr af = SelectObject(dc, f);
                 SetTextColor(dc, Bgr(encre));
                 TextOut(dc, (int)Math.Round(x * echelle), (int)Math.Round(y * echelle), texte, texte.Length);

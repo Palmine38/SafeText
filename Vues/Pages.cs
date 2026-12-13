@@ -81,10 +81,9 @@ public sealed class VueAccueil : VueApercus
         tuiles.Items.Add(Ui.Tuile("Ico.Tableau", e.Nom, e.Resolution, e.Principal ? L.T("écran principal", "main monitor") : null, 250));
         tuiles.Items.Add(Ui.Tuile("Ico.LoupeEcran", dalle.Court(), L.T("Type de dalle", "Panel type"),
             f.Reglages.Dalles.ContainsKey(e.Chemin) ? L.T("choisi", "chosen") : e.DetectionSure ? L.T("détecté", "detected") : L.T("supposé · menu de l'écran pour changer", "guessed · change it in the monitor menu"), 250));
-        bool gdi = Lissage.GdiEnCouleur();
-        bool bon = !dalle.Oled() || dalle == Dalle.WoledRgwb || (actuel.Gris && !gdi);
+        bool bon = !dalle.Oled() || dalle == Dalle.WoledRgwb || (actuel.Gris && (!actuel.ClassiquesClearType || f.Reglages.Origine != null));
         tuiles.Items.Add(Ui.Tuile(bon ? "Ico.Ok" : "Ico.Attention", actuel.NomCourt(), L.T("Réglage Windows", "Windows setting"),
-            actuel.Gris && gdi ? L.T("applis classiques : ClearType", "classic apps: ClearType") : L.T($"contraste {actuel.Contraste}", $"contrast {actuel.Contraste}"), 260));
+            actuel.ClassiquesClearType ? L.T("applis classiques : ClearType", "classic apps: ClearType") : L.T($"contraste {actuel.Contraste}", $"contrast {actuel.Contraste}"), 260));
         tuiles.SelectionChanged += (_, _) => { if (tuiles.SelectedIndex == 1) f.Naviguer("souspixels"); else if (tuiles.SelectedIndex == 2) f.Naviguer("reglages"); tuiles.SelectedIndex = -1; };
         corps.Children.Add(tuiles);
 
@@ -120,7 +119,7 @@ public sealed class VueCalibrer : VueApercus
             Resultat(f, corps, r);
             corps.Children.Add(Ui.Entete(L.T("Nouvelle calibration", "New calibration")));
         }
-        else sousTitre = L.T("2 à 4 choix", "2 to 4 choices");
+        else sousTitre = L.T("3 à 5 choix", "3 to 5 choices");
 
         corps.Children.Add(Ui.Astuce("Ico.Attention", new StackPanel
         {
@@ -134,12 +133,12 @@ public sealed class VueCalibrer : VueApercus
 
         corps.Children.Add(Ui.Etape(1, L.T("Couleurs", "Colors"),
             L.T("Choisissez le texte sans franges colorées. Sur OLED : en général le gris.", "Pick the text without color fringes. On OLED: usually the grey one.")));
-        corps.Children.Add(Ui.Etape(2, L.T("Intensité", "Strength"),
-            L.T("ClearType seulement. Moins de couleur, moins de franges.", "ClearType only. Less color, fewer fringes.")));
+        corps.Children.Add(Ui.Etape(2, L.T("Applis classiques ou intensité", "Classic apps or strength"),
+            L.T("Gris : Explorateur en gris ou en ClearType, dessiné par Windows. ClearType : moins de couleur, moins de franges.", "Grey: Explorer in grey or ClearType, drawn by Windows. ClearType: less color, fewer fringes.")));
         corps.Children.Add(Ui.Etape(3, L.T("Épaisseur", "Thickness"),
             L.T("Choisissez les lettres nettes sans être grasses.", "Pick letters that are sharp without being bold.")));
         corps.Children.Add(Ui.Etape(4, L.T("Gamma", "Gamma"),
-            L.T("ClearType seulement. Équilibre des traits fins et épais.", "ClearType only. Balance of thin and thick strokes.")));
+            L.T("Si ClearType est utilisé. Équilibre des traits fins et épais.", "When ClearType is used. Balance of thin and thick strokes.")));
 
         var b = Ui.Ligne(Ui.Bouton(L.T("Lancer la calibration", "Start calibration"), f.LancerCalibration, "Ico.Calibrer", true));
         b.Margin = new Thickness(2, 8, 0, 0);
@@ -216,6 +215,9 @@ public sealed class VueReglages : VueApercus
         Ligne(f, corps, actuel, "Ico.Ok", L.T($"Conseillé pour {f.Dalle.Court()}", $"Suggested for {f.Dalle.Court()}"), Reglage.Recommande(f.Dalle), null);
         if (!Reglage.Recommande(f.Dalle).Gris)
             Ligne(f, corps, actuel, "Ico.Texte", L.T("Gris, sans couleur", "Grey, no color"), Reglage.Recommande(Dalle.QdOled), null);
+        // Keeps the thickness already chosen
+        Ligne(f, corps, actuel, "Ico.Texte", L.T("Gris, Explorateur et applis classiques en ClearType", "Grey, Explorer and classic apps in ClearType"),
+            (actuel.Gris ? actuel : Reglage.Recommande(Dalle.QdOled)) with { ClassiquesClearType = true }, null);
         Ligne(f, corps, actuel, "Ico.Tableau", L.T("ClearType de Windows", "Windows' ClearType"), Reglage.ClearTypeWindows, null);
 
         corps.Children.Add(Ui.Entete(L.T("Mes calibrations", "My calibrations")));

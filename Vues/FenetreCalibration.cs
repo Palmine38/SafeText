@@ -18,7 +18,10 @@ namespace SafeText.Vues;
 // Tuner, but with grey smoothing, contrast and the OLED panels in mind.
 public sealed class FenetreCalibration : FenetreAero
 {
-    private sealed record Etape(string Fr, string En, string ConsigneFr, string ConsigneEn, Reglage[] Choix, string[] Noms);
+    // How a step's choices are drawn
+    private enum Vue { DirectWrite, Gdi, ClearType }
+
+    private sealed record Etape(string Fr, string En, string ConsigneFr, string ConsigneEn, Reglage[] Choix, string[] Noms, Vue Vue = Vue.DirectWrite);
 
     private readonly Ecran ecran;
     private readonly Dalle dalle;
@@ -87,6 +90,13 @@ public sealed class FenetreCalibration : FenetreAero
                 },
                 new[] { L.T("gris", "grey"), L.T("ClearType RVB", "ClearType RGB"), L.T("ClearType BVR", "ClearType BGR") }),
         };
+        if (courant.Gris)
+            l.Add(new("Applis classiques", "Classic apps",
+                "Explorateur et anciennes applis, dessinés ici par Windows lui-même. Choisissez le plus net.",
+                "Explorer and older apps, drawn here by Windows itself. Pick the sharpest.",
+                new[] { courant with { ClassiquesClearType = false }, courant with { ClassiquesClearType = true } },
+                new[] { L.T("gris : aucune frange, lettres calées sur les pixels", "grey: no fringe, letters snapped to pixels"), L.T("ClearType : espacement régulier, franges légères", "ClearType: even spacing, slight fringes") },
+                Vue.Gdi));
         if (!courant.Gris)
             l.Add(new("Intensité des couleurs", "Color strength",
                 "Moins de couleur réduit les franges. Choisissez le plus net.",
@@ -98,12 +108,13 @@ public sealed class FenetreCalibration : FenetreAero
             "Pick the sharpest letters, neither faint nor bold.",
             Reglage.Contrastes.Select(c => courant with { Contraste = c }).ToArray(),
             Reglage.Contrastes.Select(c => L.T("contraste ", "contrast ") + c).ToArray()));
-        if (!courant.Gris)
+        if (courant.GdiClearType)
             l.Add(new("Gamma", "Gamma",
-                "Applis classiques. Choisissez le texte le plus régulier.",
-                "Classic apps. Pick the most even text.",
+                "ClearType des applis classiques. Choisissez le texte le plus régulier.",
+                "ClearType of classic apps. Pick the most even text.",
                 Reglage.Gammas.Select(g => courant with { Gamma = g }).ToArray(),
-                Reglage.Gammas.Select(g => "gamma " + (g / 1000.0).ToString("0.0", L.Culture)).ToArray()));
+                Reglage.Gammas.Select(g => "gamma " + (g / 1000.0).ToString("0.0", L.Culture)).ToArray(),
+                Vue.ClearType));
         return l;
     }
 
@@ -120,7 +131,7 @@ public sealed class FenetreCalibration : FenetreAero
         suivant.Content = etape < etapes.Count - 1 ? L.T("Suivant >", "Next >") : L.T("Appliquer", "Apply");
 
         // Starts on the choice matching the current setting
-        choisi = Array.FindIndex(e.Choix, c => c == courant);
+        choisi = Array.FindIndex(e.Choix, c => c.Equivaut(courant) && c.ClassiquesClearType == courant.ClassiquesClearType);
         if (choisi < 0) choisi = 0;
 
         grille.Children.Clear();
@@ -131,7 +142,14 @@ public sealed class FenetreCalibration : FenetreAero
         {
             int index = i;
             var p = new StackPanel { Margin = new Thickness(6) };
-            p.Children.Add(Apercu.Tuile(e.Choix[i], texte, l, 104));
+            var c = e.Choix[i];
+            p.Children.Add(e.Vue switch
+            {
+                Vue.Gdi => Apercu.TuileGdi(c.ClassiquesClearType, texte, l, 104),
+                // GDI's gamma is one setting for all of Windows: DirectWrite stands in for it
+                Vue.ClearType when c.Gris => Apercu.Tuile(c with { Structure = Structure.Rvb, Couleur = 100 }, texte, l, 104),
+                _ => Apercu.Tuile(c, texte, l, 104),
+            });
             p.Children.Add(new DockPanel
             {
                 Margin = new Thickness(0, 4, 0, 0),

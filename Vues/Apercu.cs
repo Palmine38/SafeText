@@ -44,6 +44,10 @@ public sealed class Apercu : Image
     // Light half and dark half (OLED black), the two cases people read in
     public static Apercu Tuile(Reglage r, string texte, double l = 236, double h = 100) => new(l, h, e => Rendu.Dessiner(r, e, l, h, d => Echantillons.Tuile(d, texte)));
 
+    // Same tile drawn by GDI itself (classic apps: Explorer...), grey or ClearType
+    public static Apercu TuileGdi(bool clearType, string texte, double l = 236, double h = 100)
+        => new(l, h, e => Rendu.Gdi(e, l, h, Echantillons.TuileGdi(texte, l, h), clearType ? Rendu.GdiClearType : Rendu.GdiGris));
+
     // Magnified view of a short sample as the panel lights it
     public static Apercu Loupe(Func<Reglage> reglage, Func<Dalle> dalle, string texte, double l = 54, double h = 15)
         => new(l * Texte.Loupe.Zoom, h * Texte.Loupe.Zoom, e => Texte.Loupe.Simuler(Rendu.Dessiner(reglage(), e, l, h, d => Echantillons.Mot(d, texte)), dalle()));
@@ -84,6 +88,30 @@ public static class Echantillons
         d.Texte(L.T("Lien bleu · Texte rouge · Fichier  Édition  Affichage", "Blue link · Red text · File  Edit  View"), etiquettes ? 44 : 6, y, d.Largeur - 50, 30, 9, sombre ? 0x4CA6FFu : 0x0066CCu);
         y += 17;
         d.Texte("int main() { return 0x1Il|; } // Consolas", etiquettes ? 44 : 6, y, d.Largeur - 50, 30, 9, sombre ? 0xFF7070u : 0xC00000u, "Consolas");
+    }
+
+    // Two lines of 9 pt on white, the same on black (GDI does not wrap: cut by words)
+    public static IEnumerable<(string, double, double, double, uint, uint, string, double)> TuileGdi(string texte, double l, double h)
+    {
+        int parLigne = Math.Max(10, (int)((l - 12) / 5.4));
+        var lignes = new List<string> { "" };
+        foreach (var mot in texte.Split(' '))
+        {
+            if (lignes[^1].Length > 0 && lignes[^1].Length + 1 + mot.Length > parLigne)
+            {
+                if (lignes.Count == 2) break;
+                lignes.Add("");
+            }
+            lignes[^1] += (lignes[^1].Length > 0 ? " " : "") + mot;
+        }
+        double m = h / 2;
+        yield return ("", 0, 0, 1, Blanc, Blanc, "Segoe UI", m);
+        yield return ("", 0, m, 1, Noir, Noir, "Segoe UI", m + 2);
+        for (int i = 0; i < lignes.Count; i++)
+        {
+            yield return (lignes[i], 6, 5 + i * 16, 9, Blanc, Noir, "Segoe UI", 0);
+            yield return (lignes[i], 6, m + 5 + i * 16, 9, Noir, EncreClaire, "Segoe UI", 0);
+        }
     }
 
     public static double HauteurFeuille => 6 + new[] { 8, 9, 10, 11, 12, 14 }.Sum(p => p * 1.75) + 17 + 22;

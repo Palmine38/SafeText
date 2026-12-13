@@ -21,12 +21,15 @@ public sealed record Reglage
     public int Couleur { get; init; }               // ClearType level: 0, 50 or 100 (0 = grey)
     public int Contraste { get; init; } = 100;      // 0..400, letter thickness (enhanced contrast)
     public int Gamma { get; init; } = 1400;         // 1000..2200, classic (GDI) ClearType apps
+    // Grey for modern apps but ClearType for classic ones (Explorer...): GDI's grey puts every
+    // letter on a whole pixel, which makes thin strokes and uneven spacing at small sizes
+    public bool ClassiquesClearType { get; init; }
 
     public static readonly int[] Contrastes = { 0, 50, 100, 200, 300, 400 };
-    public static readonly int[] Gammas = { 1000, 1400, 1800, 2200 };
+    public static readonly int[] Gammas = { 1000, 1200, 1400, 1600, 1800, 2200 };
 
     // What Windows does out of the box
-    public static Reglage ClearTypeWindows => new() { Structure = Structure.Rvb, Couleur = 100, Contraste = 50, Gamma = 1400 };
+    public static Reglage ClearTypeWindows => new() { Structure = Structure.Rvb, Couleur = 100, Contraste = 50, Gamma = 1400, ClassiquesClearType = true };
 
     // A good start for each panel, before any calibration
     public static Reglage Recommande(Dalle d) => d switch
@@ -34,7 +37,7 @@ public sealed record Reglage
         Dalle.LcdRvb => ClearTypeWindows,
         Dalle.LcdBvr => ClearTypeWindows with { Structure = Structure.Bvr },
         // R G W B: red left, blue right, like an RGB stripe; half the color keeps fringes small
-        Dalle.WoledRgwb => new() { Structure = Structure.Rvb, Couleur = 50, Contraste = 100, Gamma = 1400 },
+        Dalle.WoledRgwb => new() { Structure = Structure.Rvb, Couleur = 50, Contraste = 100, Gamma = 1400, ClassiquesClearType = true },
         // RWBG and triangles: no stripe order matches, only grey is clean
         _ => new() { Structure = Structure.Gris, Couleur = 0, Contraste = 100, Gamma = 1400 },
     };
@@ -42,10 +45,19 @@ public sealed record Reglage
     [System.Text.Json.Serialization.JsonIgnore]
     public bool Gris => Structure == Structure.Gris || Couleur == 0;
 
+    // What classic (GDI) apps use: ClearType whenever modern apps have color
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool GdiClearType => !Gris || ClassiquesClearType;
+
     public string Resume() => Gris
-        ? L.T($"Gris · contraste {Contraste}", $"Grey · contrast {Contraste}")
+        ? L.T($"Gris · contraste {Contraste}", $"Grey · contrast {Contraste}") + (ClassiquesClearType ? L.T($" · applis classiques en ClearType, gamma {Gamma / 1000.0:0.0}", $" · classic apps in ClearType, gamma {Gamma / 1000.0:0.0}") : "")
         : L.T($"ClearType {(Structure == Structure.Bvr ? "BVR" : "RVB")} {Couleur} % · contraste {Contraste} · gamma {Gamma / 1000.0:0.0}",
               $"ClearType {(Structure == Structure.Bvr ? "BGR" : "RGB")} {Couleur} % · contrast {Contraste} · gamma {Gamma / 1000.0:0.0}");
+
+    // Same result on screen: values that have no effect are not compared
+    public bool Equivaut(Reglage o) => Gris == o.Gris && Contraste == o.Contraste && GdiClearType == o.GdiClearType
+        && (Gris || (Structure == o.Structure && Couleur == o.Couleur))
+        && (!GdiClearType || Gamma == o.Gamma);
 
     public string NomCourt() => Gris ? L.T("Gris", "Grey") : "ClearType " + (Structure == Structure.Bvr ? L.T("BVR", "BGR") : L.T("RVB", "RGB"));
 }
@@ -90,7 +102,9 @@ public static class Lissage
             contraste = Entier(b?.GetValue("EnhancedContrastLevel"));
             contrasteGris = Entier(b?.GetValue("GrayscaleEnhancedContrastLevel"));
         }
-        bool clearType = lisse && type == 2 && (niveau ?? 100) > 0;
+        bool gdi = lisse && type == 2;
+        // Modern apps follow their own key when it exists, GDI's setting otherwise
+        bool clearType = niveau is int nv ? nv > 0 && structure != 0 : gdi;
         var s = !clearType ? Structure.Gris : structure == 2 || (structure == null && orientation == 0) ? Structure.Bvr : Structure.Rvb;
         int couleur = s == Structure.Gris ? 0 : niveau is int n ? (n >= 75 ? 100 : 50) : 100;
         return new Reglage
@@ -98,12 +112,10 @@ public static class Lissage
             Structure = s,
             Couleur = couleur,
             Contraste = Proche(s == Structure.Gris ? contrasteGris ?? 100 : contraste ?? 50, Reglage.Contrastes),
-            Gamma = gamma is >= 1000 and <= 2200 ? gamma : 1400,
+            Gamma = gamma is >= 1000 and <= 2200 ? Proche(gamma, Reglage.Gammas) : 1400,
+            ClassiquesClearType = s == Structure.Gris && gdi,
         };
     }
-
-    // Classic apps can stay on ClearType while modern ones are grey (two separate settings)
-    public static bool GdiEnCouleur() => Spi(SPI_GETFONTSMOOTHING) != 0 && Spi(SPI_GETFONTSMOOTHINGTYPE) == 2;
 
     private static int? Entier(object? o) => o switch
     {
@@ -120,8 +132,8 @@ public static class Lissage
         bool gris = r.Gris;
         // GDI, applied at once and broadcast to open windows
         SystemParametersInfo(SPI_SETFONTSMOOTHING, 1, IntPtr.Zero, SPIF);
-        SystemParametersInfo(SPI_SETFONTSMOOTHINGTYPE, 0, gris ? 1 : 2, SPIF);
-        if (!gris)
+        SystemParametersInfo(SPI_SETFONTSMOOTHINGTYPE, 0, r.GdiClearType ? 2 : 1, SPIF);
+        if (r.GdiClearType)
         {
             SystemParametersInfo(SPI_SETFONTSMOOTHINGORIENTATION, 0, r.Structure == Structure.Bvr ? 0 : 1, SPIF);
             SystemParametersInfo(SPI_SETFONTSMOOTHINGCONTRAST, 0, r.Gamma, SPIF);

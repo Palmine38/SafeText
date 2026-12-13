@@ -45,6 +45,9 @@ public sealed class VueTexte : ContentControl, IVue
                 L.T("Suivent le réglage de Windows après redémarrage du navigateur.", "Follow Windows' setting after restarting the browser."));
             Section(corps, L.T("Firefox", "Firefox"),
                 L.T("A ses propres réglages. Dans about:config, mettez gfx.font_rendering.cleartype_params.cleartype_level à 0 pour le gris.", "Has its own settings. In about:config, set gfx.font_rendering.cleartype_params.cleartype_level to 0 for grey."));
+            Section(corps, L.T("L'Explorateur est bizarre en gris", "Explorer looks odd in grey"),
+                L.T("Les applis classiques (GDI) calent chaque lettre sur un pixel en gris : traits fins, espacement irrégulier. Choisissez ClearType pour elles à l'étape « Applis classiques », ou Mes réglages > Gris, Explorateur et applis classiques en ClearType. Déconnectez-vous ensuite pour que l'Explorateur prenne tout.",
+                    "Classic apps (GDI) snap each letter to a pixel in grey: thin strokes, uneven spacing. Pick ClearType for them at the \"Classic apps\" step, or My settings > Grey, Explorer and classic apps in ClearType. Then sign out so Explorer picks it all up."));
             Section(corps, L.T("Le texte semble plus fin qu'avant", "Text looks thinner than before"),
                 L.T("Normal sans ClearType. Relancez la calibration et choisissez une épaisseur plus forte.", "Normal without ClearType. Run the calibration again and pick a stronger thickness."));
             Section(corps, L.T("Le type de dalle est faux", "The panel type is wrong"),

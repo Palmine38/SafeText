@@ -127,14 +127,9 @@ public partial class MainWindow : FenetreAero
     public Reglage Actuel => Lissage.Lire(Ecrans.FirstOrDefault(e => e.Principal) ?? Ecran);
 
     // Applied everywhere: modern apps and classic apps agree with it
-    public bool EstApplique(Reglage r) => r == Actuel && r.Gris != Lissage.GdiEnCouleur();
+    public bool EstApplique(Reglage r) => r.Equivaut(Actuel);
 
-    public string ResumeActuel()
-    {
-        var a = Actuel;
-        bool gdi = Lissage.GdiEnCouleur();
-        return a.Resume() + (a.Gris && gdi ? L.T(" · applis classiques : ClearType", " · classic apps: ClearType") : !a.Gris && !gdi ? L.T(" · applis classiques : gris", " · classic apps: grey") : "");
-    }
+    public string ResumeActuel() => Actuel.Resume();
 
     // The setting SafeText offers: the last one applied for this monitor, or the panel's preset
     public Reglage Propose => Reglages.Historique.FirstOrDefault(h => h.Ecran == Ecran?.Chemin)?.Reglage ?? Reglage.Recommande(Dalle);
@@ -194,7 +189,7 @@ public partial class MainWindow : FenetreAero
         if (Ecran == null) t = L.T("Aucun écran trouvé.", "No monitor found.");
         else if (Dalle.Oled() && !a.Gris && !(Dalle == Dalle.WoledRgwb && a.Structure == Structure.Rvb))
             t = L.T("ClearType crée des franges colorées sur cette dalle OLED. Lancez la calibration.", "ClearType makes color fringes on this OLED panel. Start the calibration.");
-        else if (Dalle.Oled() && Dalle != Dalle.WoledRgwb && Lissage.GdiEnCouleur())
+        else if (Dalle.Oled() && Dalle != Dalle.WoledRgwb && a.ClassiquesClearType && Reglages.Origine == null)
             t = L.T("Les applis classiques utilisent encore ClearType : franges colorées sur cette dalle OLED.", "Classic apps still use ClearType: color fringes on this OLED panel.");
         else if (!Ecran.Principal && Ecrans.Count > 1)
             t = L.T("Windows applique le réglage de l'écran principal à tous les écrans.", "Windows uses the main monitor's setting on every monitor.");
@@ -466,7 +461,7 @@ public partial class MainWindow : FenetreAero
             Dialogue.Message(this, L.T("Windows a refusé le réglage", "Windows refused the setting"), ex.Message, erreur: true);
             return;
         }
-        Reglages.Historique.RemoveAll(h => h.Ecran == (Ecran?.Chemin ?? "") && h.Reglage == r);
+        Reglages.Historique.RemoveAll(h => h.Ecran == (Ecran?.Chemin ?? "") && h.Reglage.Equivaut(r));
         Reglages.Historique.Insert(0, new ReglageEnregistre { Ecran = Ecran?.Chemin ?? "", Dalle = Dalle, Reglage = r, Calibre = calibre });
         if (Reglages.Historique.Count > 20) Reglages.Historique.RemoveRange(20, Reglages.Historique.Count - 20);
         Reglages.Sauver();
@@ -524,11 +519,11 @@ public partial class MainWindow : FenetreAero
         }
         if (Ecran is Ecran e)
         {
-            var f = new FenetreCalibration(e, Dalle, Reglage.ClearTypeWindows, TexteEssai) { Owner = this, WindowStartupLocation = WindowStartupLocation.Manual, Left = -30000, Top = 0, ShowActivated = false };
+            var f = new FenetreCalibration(e, Dalle, Reglage.Recommande(Dalle), TexteEssai) { Owner = this, WindowStartupLocation = WindowStartupLocation.Manual, Left = -30000, Top = 0, ShowActivated = false };
             f.Show();
             await Attendre();
             Photographier(f, System.IO.Path.Combine(dossier, "calibration-1.png"));
-            f.Choisir(1);
+            f.Choisir(0);
             f.Suivant();
             await Attendre();
             Photographier(f, System.IO.Path.Combine(dossier, "calibration-2.png"));
