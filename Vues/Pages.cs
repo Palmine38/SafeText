@@ -229,11 +229,13 @@ public sealed class VueReglages : VueApercus
 
         corps.Children.Add(Ui.Entete(L.T("Réglages prêts", "Ready-made settings")));
         Ligne(f, corps, actuel, "Ico.Ok", L.T($"Conseillé pour {f.Dalle.Court()}", $"Suggested for {f.Dalle.Court()}"), Reglage.Recommande(f.Dalle), null);
-        if (!Reglage.Recommande(f.Dalle).Gris)
-            Ligne(f, corps, actuel, "Ico.Texte", L.T("Gris partout", "Grey everywhere"), Reglage.Recommande(Dalle.QdOled), null);
+        var conseil = Reglage.Recommande(f.Dalle);
+        if (!conseil.Equivaut(Reglage.GrisPartout))
+            Ligne(f, corps, actuel, "Ico.Texte", L.T("Gris partout", "Grey everywhere"), Reglage.GrisPartout, null);
         // Keeps the modern apps part already chosen
-        Ligne(f, corps, actuel, "Ico.Texte", L.T("Modernes en gris, classiques en ClearType", "Modern in grey, classic in ClearType"),
-            (actuel.Gris ? actuel : Reglage.Recommande(Dalle.QdOled)) with { Gdi = Structure.Rvb }, null);
+        var mixte = (actuel.Gris ? actuel : Reglage.GrisPartout) with { Gdi = Structure.Rvb, Gamma = Reglage.GammaConseille };
+        if (!conseil.Equivaut(mixte))
+            Ligne(f, corps, actuel, "Ico.Texte", L.T("Modernes en gris, classiques en ClearType", "Modern in grey, classic in ClearType"), mixte, null);
         Ligne(f, corps, actuel, "Ico.Tableau", L.T("ClearType de Windows", "Windows' ClearType"), Reglage.ClearTypeWindows, null);
 
         Manuel(f, corps, actuel);
@@ -267,7 +269,7 @@ public sealed class VueReglages : VueApercus
         grille.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
 
         Apercu apModernes = Garder(new Apercu(330, 100, s => Rendu.Dessiner(brouillon, s, 330, 100, d => Echantillons.Tuile(d, f.TexteEssai))));
-        Apercu apClassiques = Garder(new Apercu(330, 100, s => Rendu.Dessiner(brouillon, s, 330, 100, d => Echantillons.Tuile(d, f.TexteEssai), gdi: true)));
+        Apercu apClassiques = Garder(Apercu.TuileGdi(() => brouillon, f.TexteEssai, 330, 100));
         var appliquer = Ui.Bouton(L.T("Appliquer ce réglage", "Apply this setting"), () => { f.Appliquer(brouillon, false); f.Naviguer("reglages"); }, "Ico.Ok", true);
         ComboBox? intensite = null, gamma = null;
 
@@ -424,16 +426,21 @@ public sealed class VueComparer : VueApercus
                 Garder(new Apercu(l, h, s => Rendu.Dessiner(f.Propose, s, l, h, d => Echantillons.Feuille(d, f.TexteEssai, sombre)))),
                 l, h)));
 
+        // Classic apps: drawn by GDI itself, with each setting
         corps.Children.Add(Ui.Entete(L.T($"Applis classiques · SafeText : {propose.ResumeClassiques()}", $"Classic apps · SafeText: {propose.ResumeClassiques()}")));
-        corps.Children.Add(Cadre(Rideau(
-            Garder(new Apercu(l, h, s => Rendu.Dessiner(Reglage.ClearTypeWindows, s, l, h, d => Echantillons.Feuille(d, f.TexteEssai, false), gdi: true))),
-            Garder(new Apercu(l, h, s => Rendu.Dessiner(f.Propose, s, l, h, d => Echantillons.Feuille(d, f.TexteEssai, false), gdi: true))),
-            l, h)));
+        foreach (bool sombre in new[] { true, false })
+            corps.Children.Add(Cadre(Rideau(
+                Garder(new Apercu(l, h, s => Rendu.Gdi(Reglage.ClearTypeWindows, s, l, h, Echantillons.FeuilleGdi(f.TexteEssai, sombre)))),
+                Garder(new Apercu(l, h, s => Rendu.Gdi(f.Propose, s, l, h, Echantillons.FeuilleGdi(f.TexteEssai, sombre)))),
+                l, h)));
 
-        corps.Children.Add(Ui.Entete(L.T($"Loupe sur la dalle {f.Dalle.Court()}", $"Magnified on the {f.Dalle.Court()} panel")));
         string mot = VueTest.Mot(f.TexteEssai);
+        corps.Children.Add(Ui.Entete(L.T($"Loupe sur la dalle {f.Dalle.Court()} · applis modernes", $"Magnified on the {f.Dalle.Court()} panel · modern apps")));
         corps.Children.Add(Cadre(Garder(Apercu.Loupe(() => Reglage.ClearTypeWindows, () => f.Dalle, mot)), "ClearType", L.T("Couleurs sur les bords : franges", "Colors on the edges: fringes")));
-        corps.Children.Add(Cadre(Garder(Apercu.Loupe(() => f.Propose, () => f.Dalle, mot)), "SafeText", f.Propose.Resume()));
+        corps.Children.Add(Cadre(Garder(Apercu.Loupe(() => f.Propose, () => f.Dalle, mot)), "SafeText", f.Propose.ResumeModernes()));
+        corps.Children.Add(Ui.Entete(L.T($"Loupe sur la dalle {f.Dalle.Court()} · applis classiques", $"Magnified on the {f.Dalle.Court()} panel · classic apps")));
+        corps.Children.Add(Cadre(Garder(Apercu.LoupeGdi(() => Reglage.ClearTypeWindows, () => f.Dalle, mot)), "ClearType", Reglage.ClearTypeWindows.ResumeClassiques()));
+        corps.Children.Add(Cadre(Garder(Apercu.LoupeGdi(() => f.Propose, () => f.Dalle, mot)), "SafeText", f.Propose.ResumeClassiques()));
         corps.Children.Add(Ui.Ligne(Ui.Bouton(L.T("Appliquer SafeText", "Apply SafeText"), () => { f.Appliquer(f.Propose, false); f.Naviguer("comparer"); }, "Ico.Ok", true),
                                     Ui.Bouton(L.T("Lancer la calibration", "Start calibration"), f.LancerCalibration, "Ico.Calibrer", true)));
     }
@@ -504,7 +511,7 @@ public sealed class VueSousPixels : VueApercus
             loupe.Redessiner();
             description.Text = dalle switch
             {
-                Dalle.Woled => L.T("Rouge, blanc, bleu, vert. Aucun ordre ClearType ne correspond : gris conseillé.", "Red, white, blue, green. No ClearType order matches: grey suggested."),
+                Dalle.Woled => L.T("Rouge, blanc, bleu, vert. Aucun ordre ClearType ne correspond : gris pour les applis modernes. Applis classiques : ClearType RVB gamma 1.8, le moins de franges.", "Red, white, blue, green. No ClearType order matches: grey for modern apps. Classic apps: ClearType RGB gamma 1.8, the fewest fringes."),
                 Dalle.WoledRgwb => L.T("Rouge, vert, blanc, bleu. Proche du RVB : ClearType RVB à 50 % possible.", "Red, green, white, blue. Close to RGB: ClearType RGB at 50 % works."),
                 Dalle.QdOled => L.T("Triangle : vert en haut, rouge et bleu en bas. Aucun ordre ClearType ne correspond : gris conseillé.", "Triangle: green on top, red and blue below. No ClearType order matches: grey suggested."),
                 Dalle.LcdBvr => L.T("Bandes bleu, vert, rouge : ClearType BVR.", "Blue, green, red stripes: ClearType BGR."),
@@ -519,7 +526,7 @@ public sealed class VueSousPixels : VueApercus
             ("ClearType RVB", () => { reglage = Reglage.ClearTypeWindows; Maj(); }, true),
             (L.T("ClearType BVR", "ClearType BGR"), () => { reglage = Reglage.ClearTypeWindows with { Structure = Structure.Bvr }; Maj(); }, false),
             (L.T("ClearType RVB 50 %", "ClearType RGB 50 %"), () => { reglage = Reglage.ClearTypeWindows with { Couleur = 50 }; Maj(); }, false),
-            (L.T("Gris", "Grey"), () => { reglage = Reglage.Recommande(Dalle.QdOled); Maj(); }, false),
+            (L.T("Gris", "Grey"), () => { reglage = Reglage.GrisPartout; Maj(); }, false),
             (L.T("Mon réglage", "My setting"), () => { reglage = f.Propose; Maj(); }, false)));
         corps.Children.Add(new Border { Height = 8 });
         corps.Children.Add(Cadre(loupe));

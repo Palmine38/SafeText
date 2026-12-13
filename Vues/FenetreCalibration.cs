@@ -32,7 +32,7 @@ public sealed class FenetreCalibration : FenetreAero
 
     // Values not chosen yet are shown at a fixed reference, so a step always shows the
     // same tiles: not the last applied setting, nor what a later step picked
-    private const int ContrasteReference = 100, GammaReference = 1400;
+    private const int ContrasteReference = 100, GammaReference = Reglage.GammaConseille;
 
     private readonly Ecran ecran;
     private readonly Dalle dalle;

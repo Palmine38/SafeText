@@ -44,12 +44,17 @@ public sealed class Apercu : Image
     // Light half and dark half (OLED black), the two cases people read in
     public static Apercu Tuile(Reglage r, string texte, double l = 236, double h = 100) => new(l, h, e => Rendu.Dessiner(r, e, l, h, d => Echantillons.Tuile(d, texte)));
 
-    // Classic apps part of the setting (GDI look)
-    public static Apercu TuileGdi(Reglage r, string texte, double l = 236, double h = 100) => new(l, h, e => Rendu.Dessiner(r, e, l, h, d => Echantillons.Tuile(d, texte), gdi: true));
+    // Classic apps part of the setting, drawn by GDI
+    public static Apercu TuileGdi(Reglage r, string texte, double l = 236, double h = 100) => TuileGdi(() => r, texte, l, h);
+    public static Apercu TuileGdi(Func<Reglage> r, string texte, double l = 236, double h = 100) => new(l, h, e => Rendu.Gdi(r(), e, l, h, Echantillons.TuileGdi(texte, l, h)));
 
     // Magnified view of a short sample as the panel lights it
     public static Apercu Loupe(Func<Reglage> reglage, Func<Dalle> dalle, string texte, double l = 54, double h = 15)
         => new(l * Texte.Loupe.Zoom, h * Texte.Loupe.Zoom, e => Texte.Loupe.Simuler(Rendu.Dessiner(reglage(), e, l, h, d => Echantillons.Mot(d, texte)), dalle()));
+
+    // The same for classic apps, drawn by GDI
+    public static Apercu LoupeGdi(Func<Reglage> reglage, Func<Dalle> dalle, string texte, double l = 54, double h = 15)
+        => new(l * Texte.Loupe.Zoom, h * Texte.Loupe.Zoom, e => Texte.Loupe.Simuler(Rendu.Gdi(reglage(), e, l, h, Echantillons.MotGdi(texte, h)), dalle()));
 }
 
 // What the previews show
@@ -72,6 +77,22 @@ public static class Echantillons
         d.Texte(texte, 1, 0, d.Largeur + 400, d.Hauteur, 9, EncreClaire, aLaLigne: false);
     }
 
+    // Tuile and Mot for GDI: (text, x, y, points, background, ink, font, background height)
+    public static IEnumerable<LigneGdi> TuileGdi(string texte, double l, double h)
+    {
+        double m = h / 2;
+        yield return new LigneGdi("", 0, 0, 1, Blanc, Blanc, "Segoe UI", m);
+        yield return new LigneGdi(texte, 6, 5, 9, Blanc, Noir, Largeur: l - 10);
+        yield return new LigneGdi("", 0, m, 1, Noir, Noir, "Segoe UI", h - m);
+        yield return new LigneGdi(texte, 6, m + 5, 9, Noir, EncreClaire, Largeur: l - 10);
+    }
+
+    public static IEnumerable<LigneGdi> MotGdi(string texte, double h)
+    {
+        yield return new LigneGdi("", 0, 0, 1, Noir, Noir, "Segoe UI", h);
+        yield return new LigneGdi(texte, 1, 0, 9, Noir, EncreClaire, "Segoe UI", 0);
+    }
+
     // Sizes from 8 to 14 pt, links, code, on white and on black
     public static void Feuille(Dessin d, string texte, bool sombre, bool etiquettes = true)
     {
@@ -91,20 +112,20 @@ public static class Echantillons
 
     public static double HauteurFeuille => 6 + new[] { 8, 9, 10, 11, 12, 14 }.Sum(p => p * 1.75) + 17 + 22;
 
-    // The same sheet drawn by GDI with Windows' current setting (classic apps)
-    public static IEnumerable<(string, double, double, double, uint, uint, string, double)> FeuilleGdi(string texte, bool sombre)
+    // The same sheet drawn by GDI (classic apps)
+    public static IEnumerable<LigneGdi> FeuilleGdi(string texte, bool sombre)
     {
         uint fond = sombre ? Noir : Blanc, encre = sombre ? EncreClaire : 0x1A1A1A;
         double y = 6;
-        yield return ("", 0, 0, 1, fond, fond, "Segoe UI", 4000);
+        yield return new LigneGdi("", 0, 0, 1, fond, fond, "Segoe UI", 4000);
         foreach (double pt in new[] { 8.0, 9, 10, 11, 12, 14 })
         {
-            yield return (pt + " pt", 6, y + 1, 7.5, fond, sombre ? 0x8A8A8Au : 0x808080u, "Segoe UI", 0);
-            yield return (texte, 44, y, pt, fond, encre, "Segoe UI", 0);
+            yield return new LigneGdi(pt + " pt", 6, y + 1, 7.5, fond, sombre ? 0x8A8A8Au : 0x808080u, "Segoe UI", 0);
+            yield return new LigneGdi(texte, 44, y, pt, fond, encre, "Segoe UI", 0);
             y += pt * 1.75;
         }
-        yield return (L.T("Lien bleu · Texte rouge · Fichier  Édition  Affichage", "Blue link · Red text · File  Edit  View"), 44, y, 9, fond, sombre ? 0x4CA6FFu : 0x0066CCu, "Segoe UI", 0);
+        yield return new LigneGdi(L.T("Lien bleu · Texte rouge · Fichier  Édition  Affichage", "Blue link · Red text · File  Edit  View"), 44, y, 9, fond, sombre ? 0x4CA6FFu : 0x0066CCu, "Segoe UI", 0);
         y += 17;
-        yield return ("int main() { return 0x1Il|; } // Consolas", 44, y, 9, fond, sombre ? 0xFF7070u : 0xC00000u, "Consolas", 0);
+        yield return new LigneGdi("int main() { return 0x1Il|; } // Consolas", 44, y, 9, fond, sombre ? 0xFF7070u : 0xC00000u, "Consolas", 0);
     }
 }

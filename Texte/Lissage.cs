@@ -37,15 +37,23 @@ public sealed record Reglage
     // What Windows does out of the box
     public static Reglage ClearTypeWindows => new() { Structure = Structure.Rvb, Couleur = 100, Contraste = 50, Gdi = Structure.Rvb, Gamma = 1400 };
 
+    public const int GammaConseille = 1800;
+    public static Reglage GrisPartout => new() { Structure = Structure.Gris, Couleur = 0, Contraste = 100, Gdi = Structure.Gris, Gamma = 1400 };
+
     // A good start for each panel, before any calibration
     public static Reglage Recommande(Dalle d) => d switch
     {
         Dalle.LcdRvb => ClearTypeWindows,
         Dalle.LcdBvr => ClearTypeWindows with { Structure = Structure.Bvr, Gdi = Structure.Bvr },
         // R G W B: red left, blue right, like an RGB stripe; half the color keeps fringes small
-        Dalle.WoledRgwb => new() { Structure = Structure.Rvb, Couleur = 50, Contraste = 100, Gdi = Structure.Rvb, Gamma = 1400 },
-        // RWBG and triangles: no stripe order matches, only grey is clean
-        _ => new() { Structure = Structure.Gris, Couleur = 0, Contraste = 100, Gdi = Structure.Gris, Gamma = 1400 },
+        Dalle.WoledRgwb => new() { Structure = Structure.Rvb, Couleur = 50, Contraste = 100, Gdi = Structure.Rvb, Gamma = GammaConseille },
+        // R W B G: no stripe order matches, grey for modern apps. GDI's grey snaps letters to
+        // whole pixels (uneven spacing), so classic apps get ClearType RGB (red is on the left)
+        // at gamma 1.8: on this panel it has the fewest fringes in dark and light mode, and it
+        // is the gamma SafeText gives modern apps, so both kinds of apps have the same weight.
+        Dalle.Woled => new() { Structure = Structure.Gris, Couleur = 0, Contraste = 100, Gdi = Structure.Rvb, Gamma = GammaConseille },
+        // Triangles: only grey is clean
+        _ => GrisPartout,
     };
 
     [System.Text.Json.Serialization.JsonIgnore]
