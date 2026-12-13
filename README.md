@@ -9,13 +9,14 @@ ClearType was made for LCD screens with red, green and blue stripes. OLED panels
 ## Features
 
 - **Detects the panel** from the monitor's EDID name and maker: LG WOLED (RWBG), newer LG WOLED (RGWB), Samsung QD-OLED, LCD RGB or BGR. The guess can be changed in the monitor menu.
-- **Calibration in 3 to 5 clicks**: a Windows 7 dialog on the monitor being set up shows the same text drawn several ways, at actual size, on white and on OLED black. You click the sharpest. Steps: grey or ClearType, classic apps (grey only: Explorer in grey or ClearType, drawn by GDI itself) or color strength (ClearType), thickness (contrast), gamma (when ClearType is used).
-- **Classic apps apart**: GDI's grey smoothing snaps letters to whole pixels (thin strokes, uneven spacing in Explorer). Modern apps can stay grey while classic apps keep ClearType.
+- **Two settings, one per text engine**: modern apps (DirectWrite: browsers, Windows 11, Office) and classic apps (GDI: Explorer's tree and menus, Control Panel, older programs) are set apart. GDI's grey snaps letters to whole pixels (thin strokes, uneven spacing), so modern apps can stay grey while classic apps keep ClearType, or any other mix.
+- **Calibration in 3 to 5 clicks**: a Windows 7 dialog on the monitor being set up shows the same text drawn several ways, at actual size, on white and on OLED black. You click the sharpest. Modern apps: grey or ClearType, color strength (ClearType), thickness (contrast). Classic apps: grey or ClearType, gamma (ClearType). Classic apps previews use DirectWrite's GDI classic mode, which places letters like GDI.
+- **Manual setting** in "My settings": each engine by hand, with live previews.
 - **Suggested setting in one click** for each panel: grey for WOLED RWBG and QD-OLED, ClearType RGB at 50 % for RGWB WOLED, ClearType for LCD.
 - **Exact previews**: samples are drawn by DirectWrite with the very parameters being tried (Direct2D on a WIC bitmap) and shown pixel for pixel, never resized by WPF.
 - **Test text**: modern apps (DirectWrite) and classic apps (GDI, drawn by Windows itself with its current setting), 8 to 14 pt, light and dark.
 - **ClearType / SafeText comparison** with a slider, and a **subpixel magnifier** that shows what each panel really lights.
-- **My settings**: applied settings, ready-made ones, back to the original setting.
+- **My settings**: applied settings, ready-made ones, manual setting, back to the original setting.
 - Type your own sample text in the box at the top right.
 - No administrator rights. English or French.
 

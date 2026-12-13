@@ -81,16 +81,21 @@ public sealed class VueAccueil : VueApercus
         tuiles.Items.Add(Ui.Tuile("Ico.Tableau", e.Nom, e.Resolution, e.Principal ? L.T("écran principal", "main monitor") : null, 250));
         tuiles.Items.Add(Ui.Tuile("Ico.LoupeEcran", dalle.Court(), L.T("Type de dalle", "Panel type"),
             f.Reglages.Dalles.ContainsKey(e.Chemin) ? L.T("choisi", "chosen") : e.DetectionSure ? L.T("détecté", "detected") : L.T("supposé · menu de l'écran pour changer", "guessed · change it in the monitor menu"), 250));
-        bool bon = !dalle.Oled() || dalle == Dalle.WoledRgwb || (actuel.Gris && (!actuel.ClassiquesClearType || f.Reglages.Origine != null));
-        tuiles.Items.Add(Ui.Tuile(bon ? "Ico.Ok" : "Ico.Attention", actuel.NomCourt(), L.T("Réglage Windows", "Windows setting"),
-            actuel.ClassiquesClearType ? L.T("applis classiques : ClearType", "classic apps: ClearType") : L.T($"contraste {actuel.Contraste}", $"contrast {actuel.Contraste}"), 260));
-        tuiles.SelectionChanged += (_, _) => { if (tuiles.SelectedIndex == 1) f.Naviguer("souspixels"); else if (tuiles.SelectedIndex == 2) f.Naviguer("reglages"); tuiles.SelectedIndex = -1; };
+        bool libre = !dalle.Oled() || dalle == Dalle.WoledRgwb;
+        tuiles.Items.Add(Ui.Tuile(libre || actuel.Gris ? "Ico.Ok" : "Ico.Attention", actuel.NomModernes(), L.T("Applis modernes", "Modern apps"),
+            L.T($"contraste {actuel.Contraste}", $"contrast {actuel.Contraste}"), 220));
+        // ClearType for classic apps on OLED is fine once chosen on purpose
+        tuiles.Items.Add(Ui.Tuile(libre || !actuel.GdiClearType || f.Reglages.Origine != null ? "Ico.Ok" : "Ico.Attention", actuel.NomClassiques(), L.T("Applis classiques", "Classic apps"),
+            actuel.GdiClearType ? "gamma " + (actuel.Gamma / 1000.0).ToString("0.0", L.Culture) : L.T("lettres calées sur les pixels", "letters snapped to pixels"), 230));
+        tuiles.SelectionChanged += (_, _) => { if (tuiles.SelectedIndex == 1) f.Naviguer("souspixels"); else if (tuiles.SelectedIndex >= 2) f.Naviguer("reglages"); tuiles.SelectedIndex = -1; };
         corps.Children.Add(tuiles);
 
         corps.Children.Add(Ui.Entete(L.T("Aperçu", "Preview")));
         var ap = new WrapPanel();
-        ap.Children.Add(Cadre(Garder(new Apercu(300, 100, s => Rendu.Dessiner(actuel, s, 300, 100, d => Echantillons.Tuile(d, f.TexteEssai)))), L.T("Maintenant (applis modernes)", "Now (modern apps)"), actuel.Resume()));
-        ap.Children.Add(Cadre(Garder(new Apercu(300, 100, s => Rendu.Dessiner(f.Propose, s, 300, 100, d => Echantillons.Tuile(d, f.TexteEssai)))), "SafeText", f.Propose.Resume()));
+        ap.Children.Add(Cadre(Garder(Apercu.Tuile(actuel, f.TexteEssai, 300)), L.T("Applis modernes · maintenant", "Modern apps · now"), actuel.ResumeModernes()));
+        ap.Children.Add(Cadre(Garder(Apercu.Tuile(f.Propose, f.TexteEssai, 300)), L.T("Applis modernes · SafeText", "Modern apps · SafeText"), f.Propose.ResumeModernes()));
+        ap.Children.Add(Cadre(Garder(Apercu.TuileGdi(actuel, f.TexteEssai, 300)), L.T("Applis classiques · maintenant", "Classic apps · now"), actuel.ResumeClassiques()));
+        ap.Children.Add(Cadre(Garder(Apercu.TuileGdi(f.Propose, f.TexteEssai, 300)), L.T("Applis classiques · SafeText", "Classic apps · SafeText"), f.Propose.ResumeClassiques()));
         corps.Children.Add(ap);
 
         corps.Children.Add(Ui.Entete(L.T("Étapes", "Steps")));
@@ -131,14 +136,18 @@ public sealed class VueCalibrer : VueApercus
             },
         }));
 
+        corps.Children.Add(Ui.Entete(L.T("Applis modernes (DirectWrite)", "Modern apps (DirectWrite)")));
         corps.Children.Add(Ui.Etape(1, L.T("Couleurs", "Colors"),
             L.T("Choisissez le texte sans franges colorées. Sur OLED : en général le gris.", "Pick the text without color fringes. On OLED: usually the grey one.")));
-        corps.Children.Add(Ui.Etape(2, L.T("Applis classiques ou intensité", "Classic apps or strength"),
-            L.T("Gris : Explorateur en gris ou en ClearType, dessiné par Windows. ClearType : moins de couleur, moins de franges.", "Grey: Explorer in grey or ClearType, drawn by Windows. ClearType: less color, fewer fringes.")));
+        corps.Children.Add(Ui.Etape(2, L.T("Intensité", "Strength"),
+            L.T("ClearType seulement. Moins de couleur, moins de franges.", "ClearType only. Less color, fewer fringes.")));
         corps.Children.Add(Ui.Etape(3, L.T("Épaisseur", "Thickness"),
             L.T("Choisissez les lettres nettes sans être grasses.", "Pick letters that are sharp without being bold.")));
-        corps.Children.Add(Ui.Etape(4, L.T("Gamma", "Gamma"),
-            L.T("Si ClearType est utilisé. Équilibre des traits fins et épais.", "When ClearType is used. Balance of thin and thick strokes.")));
+        corps.Children.Add(Ui.Entete(L.T("Applis classiques (GDI) : Explorateur, Panneau de configuration", "Classic apps (GDI): Explorer, Control Panel")));
+        corps.Children.Add(Ui.Etape(4, L.T("Lissage", "Smoothing"),
+            L.T("Gris : aucune frange, lettres calées sur les pixels. ClearType : espacement régulier, bords colorés.", "Grey: no fringe, letters snapped to pixels. ClearType: even spacing, colored edges.")));
+        corps.Children.Add(Ui.Etape(5, L.T("Gamma", "Gamma"),
+            L.T("ClearType seulement. Équilibre des traits fins et épais.", "ClearType only. Balance of thin and thick strokes.")));
 
         var b = Ui.Ligne(Ui.Bouton(L.T("Lancer la calibration", "Start calibration"), f.LancerCalibration, "Ico.Calibrer", true));
         b.Margin = new Thickness(2, 8, 0, 0);
@@ -163,11 +172,14 @@ public sealed class VueCalibrer : VueApercus
 
         corps.Children.Add(Ui.Entete(L.T("Valeurs", "Values")));
         var tuiles = Ui.ListeTuiles();
-        tuiles.Items.Add(Ui.Tuile("Ico.Texte", r.NomCourt(), L.T("Lissage", "Smoothing"), r.Gris ? L.T("sans couleur", "no color") : L.T($"intensité {r.Couleur} %", $"strength {r.Couleur} %")));
-        tuiles.Items.Add(Ui.Tuile("Ico.Graphique", r.Contraste.ToString(), L.T("Contraste", "Contrast"), null));
-        if (!r.Gris) tuiles.Items.Add(Ui.Tuile("Ico.Activite", (r.Gamma / 1000.0).ToString("0.0", L.Culture), "Gamma", L.T("applis classiques", "classic apps")));
+        tuiles.Items.Add(Ui.Tuile("Ico.Texte", r.NomModernes(), L.T("Applis modernes", "Modern apps"), r.Gris ? L.T("sans couleur", "no color") : L.T($"intensité {r.Couleur} %", $"strength {r.Couleur} %")));
+        tuiles.Items.Add(Ui.Tuile("Ico.Graphique", r.Contraste.ToString(), L.T("Épaisseur", "Thickness"), L.T("applis modernes", "modern apps")));
+        tuiles.Items.Add(Ui.Tuile("Ico.Activite", r.NomClassiques(), L.T("Applis classiques", "Classic apps"), r.GdiClearType ? "gamma " + (r.Gamma / 1000.0).ToString("0.0", L.Culture) : L.T("lettres calées sur les pixels", "letters snapped to pixels")));
         corps.Children.Add(tuiles);
-        corps.Children.Add(Cadre(Garder(Apercu.Tuile(r, f.TexteEssai, 420, 100))));
+        var ap = new WrapPanel();
+        ap.Children.Add(Cadre(Garder(Apercu.Tuile(r, f.TexteEssai, 340)), L.T("Applis modernes", "Modern apps")));
+        ap.Children.Add(Cadre(Garder(Apercu.TuileGdi(r, f.TexteEssai, 340)), L.T("Applis classiques", "Classic apps")));
+        corps.Children.Add(ap);
 
         corps.Children.Add(Ui.Ligne(
             Ui.Bouton(L.T("Comparer avec ClearType", "Compare with ClearType"), () => f.Naviguer("comparer"), "Ico.Comparer", true),
@@ -197,7 +209,8 @@ public sealed class VueReglages : VueApercus
         DockPanel.SetDock(ico, Dock.Left);
         ligne.Children.Add(ico);
         var tp = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-        tp.Children.Add(Ui.Texte(f.ResumeActuel(), 13, Ui.Pinceau("Texte.Bleu")));
+        tp.Children.Add(Ui.Texte(L.T("Modernes : ", "Modern: ") + actuel.ResumeModernes(), 13, Ui.Pinceau("Texte.Bleu")));
+        tp.Children.Add(Ui.Texte(L.T("Classiques : ", "Classic: ") + actuel.ResumeClassiques(), 13, Ui.Pinceau("Texte.Bleu")));
         tp.Children.Add(Ui.Gris(f.Reglages.Origine is Instantane o
             ? L.T($"Modifié par SafeText. Réglage d'origine gardé du {o.Date.ToString("g", L.Culture)}.", $"Changed by SafeText. Original setting kept from {o.Date.ToString("g", L.Culture)}.")
             : L.T("Réglage de Windows, non modifié par SafeText.", "Windows' setting, not changed by SafeText.")));
@@ -214,11 +227,13 @@ public sealed class VueReglages : VueApercus
         corps.Children.Add(Ui.Entete(L.T("Réglages prêts", "Ready-made settings")));
         Ligne(f, corps, actuel, "Ico.Ok", L.T($"Conseillé pour {f.Dalle.Court()}", $"Suggested for {f.Dalle.Court()}"), Reglage.Recommande(f.Dalle), null);
         if (!Reglage.Recommande(f.Dalle).Gris)
-            Ligne(f, corps, actuel, "Ico.Texte", L.T("Gris, sans couleur", "Grey, no color"), Reglage.Recommande(Dalle.QdOled), null);
-        // Keeps the thickness already chosen
-        Ligne(f, corps, actuel, "Ico.Texte", L.T("Gris, Explorateur et applis classiques en ClearType", "Grey, Explorer and classic apps in ClearType"),
-            (actuel.Gris ? actuel : Reglage.Recommande(Dalle.QdOled)) with { ClassiquesClearType = true }, null);
+            Ligne(f, corps, actuel, "Ico.Texte", L.T("Gris partout", "Grey everywhere"), Reglage.Recommande(Dalle.QdOled), null);
+        // Keeps the modern apps part already chosen
+        Ligne(f, corps, actuel, "Ico.Texte", L.T("Modernes en gris, classiques en ClearType", "Modern in grey, classic in ClearType"),
+            (actuel.Gris ? actuel : Reglage.Recommande(Dalle.QdOled)) with { Gdi = Structure.Rvb }, null);
         Ligne(f, corps, actuel, "Ico.Tableau", L.T("ClearType de Windows", "Windows' ClearType"), Reglage.ClearTypeWindows, null);
+
+        Manuel(f, corps, actuel);
 
         corps.Children.Add(Ui.Entete(L.T("Mes calibrations", "My calibrations")));
         if (f.Reglages.Historique.Count == 0)
@@ -238,6 +253,93 @@ public sealed class VueReglages : VueApercus
         }
     }
 
+    // Each engine set apart, by hand, with its preview
+    private void Manuel(MainWindow f, StackPanel corps, Reglage depart)
+    {
+        corps.Children.Add(Ui.Entete(L.T("Réglage manuel", "Manual setting")));
+        var brouillon = depart;
+        var grille = new Grid { Margin = new Thickness(2, 0, 0, 6) };
+        grille.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        grille.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(24) });
+        grille.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+
+        Apercu apModernes = Garder(new Apercu(330, 100, s => Rendu.Dessiner(brouillon, s, 330, 100, d => Echantillons.Tuile(d, f.TexteEssai))));
+        Apercu apClassiques = Garder(new Apercu(330, 100, s => Rendu.Dessiner(brouillon, s, 330, 100, d => Echantillons.Tuile(d, f.TexteEssai), gdi: true)));
+        var appliquer = Ui.Bouton(L.T("Appliquer ce réglage", "Apply this setting"), () => { f.Appliquer(brouillon, false); f.Naviguer("reglages"); }, "Ico.Ok", true);
+        ComboBox? intensite = null, gamma = null;
+
+        void Maj()
+        {
+            if (intensite != null) intensite.IsEnabled = !brouillon.Gris;
+            if (gamma != null) gamma.IsEnabled = brouillon.GdiClearType;
+            apModernes.Redessiner();
+            apClassiques.Redessiner();
+            appliquer.IsEnabled = !f.EstApplique(brouillon);
+        }
+
+        StackPanel Ordres(Structure valeur, Action<Structure> choisir)
+        {
+            var p = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 2, 0, 6) };
+            string groupe = Guid.NewGuid().ToString();
+            foreach (var (s, t) in new[] { (Structure.Gris, L.T("Gris", "Grey")), (Structure.Rvb, L.T("ClearType RVB", "ClearType RGB")), (Structure.Bvr, L.T("ClearType BVR", "ClearType BGR")) })
+            {
+                var r = new RadioButton { Content = t, GroupName = groupe, IsChecked = s == valeur, Margin = new Thickness(0, 0, 14, 0) };
+                r.Checked += (_, _) => { choisir(s); Maj(); };
+                p.Children.Add(r);
+            }
+            return p;
+        }
+
+        ComboBox Liste(IEnumerable<string> textes, int index, Action<int> choisir)
+        {
+            var c = new ComboBox { Width = 130, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 0, 0, 6) };
+            foreach (var t in textes) c.Items.Add(t);
+            c.SelectedIndex = Math.Max(0, index);
+            c.SelectionChanged += (_, _) => { choisir(c.SelectedIndex); Maj(); };
+            return c;
+        }
+
+        static DockPanel Champ(string etiquette, FrameworkElement controle)
+        {
+            var d = new DockPanel();
+            var t = new TextBlock { Text = etiquette, Width = 80, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 3, 0, 0) };
+            DockPanel.SetDock(t, Dock.Left);
+            d.Children.Add(t);
+            d.Children.Add(controle);
+            return d;
+        }
+
+        var gauche = new StackPanel();
+        gauche.Children.Add(Ui.Texte(L.T("Applis modernes (DirectWrite)", "Modern apps (DirectWrite)"), 13, Ui.Pinceau("Texte.Bleu")));
+        gauche.Children.Add(Ui.Gris(L.T("Navigateurs, Windows 11, Office", "Browsers, Windows 11, Office")));
+        gauche.Children.Add(new Border { Height = 6 });
+        gauche.Children.Add(Champ(L.T("Lissage", "Smoothing"), Ordres(brouillon.Gris ? Structure.Gris : brouillon.Structure,
+            s => brouillon = s == Structure.Gris ? brouillon with { Structure = s, Couleur = 0 } : brouillon with { Structure = s, Couleur = brouillon.Couleur == 0 ? 100 : brouillon.Couleur })));
+        intensite = Liste(new[] { "50 %", "100 %" }, brouillon.Couleur == 50 ? 0 : 1, i => brouillon = brouillon with { Couleur = i == 0 ? 50 : 100 });
+        gauche.Children.Add(Champ(L.T("Intensité", "Strength"), intensite));
+        gauche.Children.Add(Champ(L.T("Épaisseur", "Thickness"), Liste(Reglage.Contrastes.Select(c => c.ToString()), Array.IndexOf(Reglage.Contrastes, brouillon.Contraste), i => brouillon = brouillon with { Contraste = Reglage.Contrastes[i] })));
+        gauche.Children.Add(Cadre(apModernes));
+        grille.Children.Add(gauche);
+
+        var droite = new StackPanel();
+        Grid.SetColumn(droite, 2);
+        droite.Children.Add(Ui.Texte(L.T("Applis classiques (GDI)", "Classic apps (GDI)"), 13, Ui.Pinceau("Texte.Bleu")));
+        droite.Children.Add(Ui.Gris(L.T("Explorateur, Panneau de configuration, anciennes applis", "Explorer, Control Panel, older apps")));
+        droite.Children.Add(new Border { Height = 6 });
+        droite.Children.Add(Champ(L.T("Lissage", "Smoothing"), Ordres(brouillon.Gdi, s => brouillon = brouillon with { Gdi = s })));
+        gamma = Liste(Reglage.Gammas.Select(g => (g / 1000.0).ToString("0.0", L.Culture)), Array.IndexOf(Reglage.Gammas, brouillon.Gamma), i => brouillon = brouillon with { Gamma = Reglage.Gammas[i] });
+        droite.Children.Add(Champ("Gamma", gamma));
+        droite.Children.Add(new Border { Height = 30 });
+        droite.Children.Add(Cadre(apClassiques));
+        grille.Children.Add(droite);
+
+        corps.Children.Add(grille);
+        appliquer.HorizontalAlignment = HorizontalAlignment.Left;
+        appliquer.Margin = new Thickness(2, 0, 0, 10);
+        corps.Children.Add(appliquer);
+        Maj();
+    }
+
     private static void Ligne(MainWindow f, StackPanel corps, Reglage actuel, string icone, string titre, Reglage r, Action? supprimer)
     {
         bool applique = f.EstApplique(r);
@@ -254,7 +356,8 @@ public sealed class VueReglages : VueApercus
         g.Children.Add(actions);
         var txt = new StackPanel();
         txt.Children.Add(Ui.Texte(titre + (applique ? L.T("  (appliqué)", "  (applied)") : ""), 13, Ui.Pinceau("Texte.Bleu"), applique ? FontWeights.SemiBold : null));
-        txt.Children.Add(Ui.Gris(r.Resume()));
+        txt.Children.Add(Ui.Gris(L.T("Modernes : ", "Modern: ") + r.ResumeModernes()));
+        txt.Children.Add(Ui.Gris(L.T("Classiques : ", "Classic: ") + r.ResumeClassiques()));
         g.Children.Add(txt);
         corps.Children.Add(g);
     }
@@ -309,12 +412,18 @@ public sealed class VueComparer : VueApercus
         var propose = f.Propose;
         double l = 640, h = Echantillons.HauteurFeuille;
 
-        corps.Children.Add(Ui.Entete(L.T($"Taille réelle · SafeText : {propose.Resume()}", $"Actual size · SafeText: {propose.Resume()}")));
+        corps.Children.Add(Ui.Entete(L.T($"Applis modernes · SafeText : {propose.ResumeModernes()}", $"Modern apps · SafeText: {propose.ResumeModernes()}")));
         foreach (bool sombre in new[] { true, false })
             corps.Children.Add(Cadre(Rideau(
                 Garder(new Apercu(l, h, s => Rendu.Dessiner(Reglage.ClearTypeWindows, s, l, h, d => Echantillons.Feuille(d, f.TexteEssai, sombre)))),
                 Garder(new Apercu(l, h, s => Rendu.Dessiner(f.Propose, s, l, h, d => Echantillons.Feuille(d, f.TexteEssai, sombre)))),
                 l, h)));
+
+        corps.Children.Add(Ui.Entete(L.T($"Applis classiques · SafeText : {propose.ResumeClassiques()}", $"Classic apps · SafeText: {propose.ResumeClassiques()}")));
+        corps.Children.Add(Cadre(Rideau(
+            Garder(new Apercu(l, h, s => Rendu.Dessiner(Reglage.ClearTypeWindows, s, l, h, d => Echantillons.Feuille(d, f.TexteEssai, false), gdi: true))),
+            Garder(new Apercu(l, h, s => Rendu.Dessiner(f.Propose, s, l, h, d => Echantillons.Feuille(d, f.TexteEssai, false), gdi: true))),
+            l, h)));
 
         corps.Children.Add(Ui.Entete(L.T($"Loupe sur la dalle {f.Dalle.Court()}", $"Magnified on the {f.Dalle.Court()} panel")));
         string mot = VueTest.Mot(f.TexteEssai);

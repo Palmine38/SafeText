@@ -77,13 +77,18 @@ public sealed class Dessin
 
 // Draws text exactly as DirectWrite would with a given setting, into plain pixels.
 // The settings in the registry only reach apps once applied: this shows them before.
+// With gdi = true, the classic apps part is shown instead: DirectWrite's "GDI classic"
+// mode places letters on whole pixels with GDI's widths, like GDI itself does.
 public static class Rendu
 {
     private static ID2D1Factory? d2d;
     private static IDWriteFactory1? dw;
     private static IWICImagingFactory? wic;
 
-    public static Pixels Dessiner(Reglage r, double echelle, double largeur, double hauteur, Action<Dessin> contenu)
+    // Gamma of DirectWrite in Windows (SafeText writes the same value)
+    public const int GammaDirectWrite = 1800;
+
+    public static Pixels Dessiner(Reglage r, double echelle, double largeur, double hauteur, Action<Dessin> contenu, bool gdi = false)
     {
         d2d ??= D2D1.D2D1CreateFactory<ID2D1Factory>(Vortice.Direct2D1.FactoryType.SingleThreaded);
         dw ??= DWrite.DWriteCreateFactory<IDWriteFactory1>(Vortice.DirectWrite.FactoryType.Shared);
@@ -95,9 +100,9 @@ public static class Rendu
         var props = new RenderTargetProperties(RenderTargetType.Software, new D2PixelFormat(Vortice.DXGI.Format.B8G8R8A8_UNorm, Vortice.DCommon.AlphaMode.Ignore), 96, 96, RenderTargetUsage.None, FeatureLevel.Default);
         using (var rt = d2d.CreateWicBitmapRenderTarget(bmp, props))
         {
-            using var p = Parametres(r);
+            using var p = gdi ? ParametresGdi(r) : Parametres(r);
             rt.TextRenderingParams = p;
-            rt.TextAntialiasMode = Vortice.Direct2D1.TextAntialiasMode.Cleartype;
+            rt.TextAntialiasMode = gdi && !r.GdiClearType ? Vortice.Direct2D1.TextAntialiasMode.Grayscale : Vortice.Direct2D1.TextAntialiasMode.Cleartype;
             rt.BeginDraw();
             rt.Clear(new Color4(1, 1, 1, 1));
             contenu(new Dessin(rt, dw, (float)echelle, (float)largeur, (float)hauteur));
@@ -115,10 +120,16 @@ public static class Rendu
     private static IDWriteRenderingParams Parametres(Reglage r)
     {
         float contraste = r.Contraste / 100f;
-        return dw!.CreateCustomRenderingParams(r.Gamma / 1000f, contraste, contraste, r.Gris ? 0f : r.Couleur / 100f,
+        return dw!.CreateCustomRenderingParams(GammaDirectWrite / 1000f, contraste, contraste, r.Gris ? 0f : r.Couleur / 100f,
             r.Gris ? PixelGeometry.Flat : r.Structure == Structure.Bvr ? PixelGeometry.Bgr : PixelGeometry.Rgb,
             RenderingMode.NaturalSymmetric);
     }
+
+    // GDI: no contrast boost, its own gamma for ClearType, whole-pixel letters
+    private static IDWriteRenderingParams ParametresGdi(Reglage r)
+        => dw!.CreateCustomRenderingParams(r.GdiClearType ? r.Gamma / 1000f : 1.8f, 0f, 0f, r.GdiClearType ? 1f : 0f,
+            r.Gdi == Structure.Bvr ? PixelGeometry.Bgr : r.Gdi == Structure.Rvb ? PixelGeometry.Rgb : PixelGeometry.Flat,
+            RenderingMode.GdiClassic);
 
     // ---------- Real GDI text, drawn by Windows itself ----------
     // Quality 0 follows Windows' current setting; 4 forces grey, 5 forces ClearType

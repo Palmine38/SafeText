@@ -189,7 +189,7 @@ public partial class MainWindow : FenetreAero
         if (Ecran == null) t = L.T("Aucun écran trouvé.", "No monitor found.");
         else if (Dalle.Oled() && !a.Gris && !(Dalle == Dalle.WoledRgwb && a.Structure == Structure.Rvb))
             t = L.T("ClearType crée des franges colorées sur cette dalle OLED. Lancez la calibration.", "ClearType makes color fringes on this OLED panel. Start the calibration.");
-        else if (Dalle.Oled() && Dalle != Dalle.WoledRgwb && a.ClassiquesClearType && Reglages.Origine == null)
+        else if (Dalle.Oled() && Dalle != Dalle.WoledRgwb && a.GdiClearType && Reglages.Origine == null)
             t = L.T("Les applis classiques utilisent encore ClearType : franges colorées sur cette dalle OLED.", "Classic apps still use ClearType: color fringes on this OLED panel.");
         else if (!Ecran.Principal && Ecrans.Count > 1)
             t = L.T("Windows applique le réglage de l'écran principal à tous les écrans.", "Windows uses the main monitor's setting on every monitor.");
@@ -421,8 +421,9 @@ public partial class MainWindow : FenetreAero
             Grid.SetRow(a, i); Grid.SetRow(b, i); Grid.SetColumn(b, 1);
             droite.Children.Add(a); droite.Children.Add(b);
         }
-        Ligne(0, L.T("Réglage Windows :", "Windows setting:"), ResumeActuel());
-        Ligne(1, L.T("Conseillé :", "Suggested:"), Reglage.Recommande(Dalle).Resume());
+        var a = Actuel;
+        Ligne(0, L.T("Applis modernes :", "Modern apps:"), a.ResumeModernes());
+        Ligne(1, L.T("Applis classiques :", "Classic apps:"), a.ResumeClassiques());
         Grid.SetColumn(droite, 2);
         VoletDetails.Children.Add(droite);
     }
@@ -516,6 +517,13 @@ public partial class MainWindow : FenetreAero
             Naviguer(p.Cle);
             await Attendre();
             Photographier(this, System.IO.Path.Combine(dossier, p.Cle + ".png"));
+            // Long pages: the bottom too
+            if ((Page.Content as ContentControl)?.Content is ScrollViewer sv && sv.ScrollableHeight > 0)
+            {
+                sv.ScrollToEnd();
+                await Attendre();
+                Photographier(this, System.IO.Path.Combine(dossier, p.Cle + "-bas.png"));
+            }
         }
         if (Ecran is Ecran e)
         {

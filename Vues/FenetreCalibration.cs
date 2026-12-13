@@ -14,12 +14,13 @@ using SafeText.Texte;
 namespace SafeText.Vues;
 
 // The calibration: a Windows 7 dialog on the monitor being set up. Each step shows the
-// same text drawn several ways, 1:1; the user clicks the sharpest. Like Windows' ClearType
+// same text drawn several ways, 1:1; the user clicks the sharpest. Modern apps first,
+// then classic apps, each with its own setting. Like Windows' ClearType
 // Tuner, but with grey smoothing, contrast and the OLED panels in mind.
 public sealed class FenetreCalibration : FenetreAero
 {
-    // How a step's choices are drawn
-    private enum Vue { DirectWrite, Gdi, ClearType }
+    // Which part of the setting a step is about, and how its choices are drawn
+    private enum Vue { DirectWrite, Gdi }
 
     private sealed record Etape(string Fr, string En, string ConsigneFr, string ConsigneEn, Reglage[] Choix, string[] Noms, Vue Vue = Vue.DirectWrite);
 
@@ -74,29 +75,24 @@ public sealed class FenetreCalibration : FenetreAero
         Loaded += (_, _) => { Afficher(); if (App.DossierCapture == null) Placer(); };
     }
 
-    // Steps depend on the first answer: grey needs no strength or gamma
+    // Two parts, one per text engine. Steps depend on the answers: grey needs no
+    // color strength, GDI grey no gamma.
     private List<Etape> Etapes()
     {
+        string[] ordres = { L.T("gris", "grey"), L.T("ClearType RVB", "ClearType RGB"), L.T("ClearType BVR", "ClearType BGR") };
         var l = new List<Etape>
         {
             new("Couleurs", "Colors",
-                "Cliquez sur le texte le plus net, sans franges colorées autour des lettres.",
-                "Click the sharpest text, with no color fringes around the letters.",
+                "Navigateurs, Windows 11, Office. Cliquez sur le texte le plus net, sans franges colorées autour des lettres.",
+                "Browsers, Windows 11, Office. Click the sharpest text, with no color fringes around the letters.",
                 new[]
                 {
                     courant with { Structure = Structure.Gris, Couleur = 0 },
                     courant with { Structure = Structure.Rvb, Couleur = 100 },
                     courant with { Structure = Structure.Bvr, Couleur = 100 },
                 },
-                new[] { L.T("gris", "grey"), L.T("ClearType RVB", "ClearType RGB"), L.T("ClearType BVR", "ClearType BGR") }),
+                ordres),
         };
-        if (courant.Gris)
-            l.Add(new("Applis classiques", "Classic apps",
-                "Explorateur et anciennes applis, dessinés ici par Windows lui-même. Choisissez le plus net.",
-                "Explorer and older apps, drawn here by Windows itself. Pick the sharpest.",
-                new[] { courant with { ClassiquesClearType = false }, courant with { ClassiquesClearType = true } },
-                new[] { L.T("gris : aucune frange, lettres calées sur les pixels", "grey: no fringe, letters snapped to pixels"), L.T("ClearType : espacement régulier, franges légères", "ClearType: even spacing, slight fringes") },
-                Vue.Gdi));
         if (!courant.Gris)
             l.Add(new("Intensité des couleurs", "Color strength",
                 "Moins de couleur réduit les franges. Choisissez le plus net.",
@@ -108,13 +104,18 @@ public sealed class FenetreCalibration : FenetreAero
             "Pick the sharpest letters, neither faint nor bold.",
             Reglage.Contrastes.Select(c => courant with { Contraste = c }).ToArray(),
             Reglage.Contrastes.Select(c => L.T("contraste ", "contrast ") + c).ToArray()));
+        l.Add(new("Lissage", "Smoothing",
+            "Explorateur, Panneau de configuration, anciennes applis. En gris, les lettres sont calées sur les pixels ; en ClearType, l'espacement est régulier mais les bords sont colorés.",
+            "Explorer, Control Panel, older apps. In grey, letters are snapped to pixels; in ClearType, spacing is even but edges are colored.",
+            new[] { courant with { Gdi = Structure.Gris }, courant with { Gdi = Structure.Rvb }, courant with { Gdi = Structure.Bvr } },
+            ordres, Vue.Gdi));
         if (courant.GdiClearType)
             l.Add(new("Gamma", "Gamma",
-                "ClearType des applis classiques. Choisissez le texte le plus régulier.",
-                "ClearType of classic apps. Pick the most even text.",
+                "Choisissez le texte le plus régulier, traits fins et épais équilibrés.",
+                "Pick the most even text, thin and thick strokes balanced.",
                 Reglage.Gammas.Select(g => courant with { Gamma = g }).ToArray(),
                 Reglage.Gammas.Select(g => "gamma " + (g / 1000.0).ToString("0.0", L.Culture)).ToArray(),
-                Vue.ClearType));
+                Vue.Gdi));
         return l;
     }
 
@@ -124,14 +125,15 @@ public sealed class FenetreCalibration : FenetreAero
         etape = Math.Clamp(etape, 0, etapes.Count - 1);
         var e = etapes[etape];
         affichee = e;
-        numero.Text = L.T($"Étape {etape + 1} sur {etapes.Count}", $"Step {etape + 1} of {etapes.Count}");
+        numero.Text = (e.Vue == Vue.Gdi ? L.T("Applis classiques (GDI)", "Classic apps (GDI)") : L.T("Applis modernes (DirectWrite)", "Modern apps (DirectWrite)"))
+            + L.T($"  ·  étape {etape + 1} sur {etapes.Count}", $"  ·  step {etape + 1} of {etapes.Count}");
         titre.Text = L.T(e.Fr, e.En);
         consigne.Text = L.T(e.ConsigneFr, e.ConsigneEn);
         precedent.IsEnabled = etape > 0;
         suivant.Content = etape < etapes.Count - 1 ? L.T("Suivant >", "Next >") : L.T("Appliquer", "Apply");
 
         // Starts on the choice matching the current setting
-        choisi = Array.FindIndex(e.Choix, c => c.Equivaut(courant) && c.ClassiquesClearType == courant.ClassiquesClearType);
+        choisi = Array.FindIndex(e.Choix, c => c.Equivaut(courant));
         if (choisi < 0) choisi = 0;
 
         grille.Children.Clear();
@@ -143,13 +145,7 @@ public sealed class FenetreCalibration : FenetreAero
             int index = i;
             var p = new StackPanel { Margin = new Thickness(6) };
             var c = e.Choix[i];
-            p.Children.Add(e.Vue switch
-            {
-                Vue.Gdi => Apercu.TuileGdi(c.ClassiquesClearType, texte, l, 104),
-                // GDI's gamma is one setting for all of Windows: DirectWrite stands in for it
-                Vue.ClearType when c.Gris => Apercu.Tuile(c with { Structure = Structure.Rvb, Couleur = 100 }, texte, l, 104),
-                _ => Apercu.Tuile(c, texte, l, 104),
-            });
+            p.Children.Add(e.Vue == Vue.Gdi ? Apercu.TuileGdi(c, texte, l, 104) : Apercu.Tuile(c, texte, l, 104));
             p.Children.Add(new DockPanel
             {
                 Margin = new Thickness(0, 4, 0, 0),
